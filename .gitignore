@@ -1,0 +1,20 @@
+﻿# Gradle
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+.cxx/
+captures/
+.externalNativeBuild/
+
+# Android
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Go client
+client/dist/
+client/*.exe
