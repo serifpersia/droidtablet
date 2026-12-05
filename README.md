@@ -10,6 +10,7 @@ Android tablet/pen input for PC, made for osu! and low-latency cursor control.
 - **USB HID (best, rooted):** phone becomes a USB absolute-pointer gadget over a USB cable. No PC app needed.
 - **UDP over USB tethering (good, no root):** USB cable + phone tethering, run the PC client.
 - **UDP over Wi-Fi/LAN (wireless):** works when network is stable.
+- **S Pen mode (TBD):** planned.
 
 ## Downloads
 Get prebuilt binaries from [GitHub Releases](https://github.com/serifpersia/droidtablet/releases):
