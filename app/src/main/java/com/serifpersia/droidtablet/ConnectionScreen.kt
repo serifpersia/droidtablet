@@ -56,7 +56,7 @@ fun ConnectionScreen(mainViewModel: MainViewModel = viewModel()) {
         modifier = Modifier.fillMaxSize().background(DT.Bg).padding(insets).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Text("DroidTablet \u2661", color = DT.Pink, fontSize = 28.sp) }
+        item { Text("droidTablet", color = DT.Pink, fontSize = 28.sp) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { mainViewModel.setMode(InputMode.UDP) }, colors = if (ui.mode == InputMode.UDP) btnOn else btn) { Text("UDP") }
