@@ -22,6 +22,10 @@ var (
 const (
 	inputMouse           = 0
 	mouseeventfMove      = 0x0001
+	mouseeventfLeftDown  = 0x0002
+	mouseeventfLeftUp    = 0x0004
+	mouseeventfRightDown = 0x0008
+	mouseeventfRightUp   = 0x0010
 	mouseeventfAbsolute  = 0x8000
 	highPriorityClass    = 0x00000080
 	threadPriorityHighest = 2
@@ -71,6 +75,26 @@ func (w *WindowsInjector) MoveNorm(x, y float32) {
 	in.mi.dx = int32(x * 65535)
 	in.mi.dy = int32(y * 65535)
 	in.mi.dwFlags = mouseeventfMove | mouseeventfAbsolute
+	procSend.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+}
+
+func (w *WindowsInjector) Button(button int, down bool) {
+	var flags uint32
+	switch {
+	case button == 1 && down:
+		flags = mouseeventfLeftDown
+	case button == 1:
+		flags = mouseeventfLeftUp
+	case button == 2 && down:
+		flags = mouseeventfRightDown
+	case button == 2:
+		flags = mouseeventfRightUp
+	default:
+		return
+	}
+	var in input
+	in.typ = inputMouse
+	in.mi.dwFlags = flags
 	procSend.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
 }
 

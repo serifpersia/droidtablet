@@ -18,6 +18,7 @@ const (
 	evAbs             = 0x03
 	synReport         = 0
 	btnLeft           = 0x110
+	btnRight          = 0x111
 	absX              = 0x00
 	absY              = 0x01
 	uinputIoctlBase   = 'U'
@@ -94,6 +95,7 @@ func New() (*LinuxInjector, error) {
 		{iow(uinputIoctlBase, uiSetEvbit, 4), evKey},
 		{iow(uinputIoctlBase, uiSetEvbit, 4), evAbs},
 		{iow(uinputIoctlBase, uiSetKeybit, 4), btnLeft},
+		{iow(uinputIoctlBase, uiSetKeybit, 4), btnRight},
 		{iow(uinputIoctlBase, uiSetAbsbit, 4), absX},
 		{iow(uinputIoctlBase, uiSetAbsbit, 4), absY},
 	} {
@@ -126,17 +128,43 @@ func New() (*LinuxInjector, error) {
 
 func (l *LinuxInjector) Name() string { return "Linux uinput" }
 
-func (l *LinuxInjector) writeEvent(typ, code uint16, value int32) {
-	ev := inputEvent{Type: typ, Code: code, Value: value}
-	_ = binary.Write(l.f, binary.LittleEndian, &ev)
-}
-
 func (l *LinuxInjector) MoveNorm(x, y float32) {
 	if x < 0 { x = 0 } else if x > 1 { x = 1 }
 	if y < 0 { y = 0 } else if y > 1 { y = 1 }
-	l.writeEvent(evAbs, absX, int32(x*32767))
-	l.writeEvent(evAbs, absY, int32(y*32767))
-	l.writeEvent(evSyn, synReport, 0)
+	stride := int(unsafe.Sizeof(inputEvent{}))
+	tv := int(unsafe.Sizeof(syscall.Timeval{}))
+	var buf [3 * unsafe.Sizeof(inputEvent{})]byte
+	b := buf[:]
+	put := func(i int, typ, code uint16, value int32) {
+		o := i * stride
+		binary.LittleEndian.PutUint16(b[o+tv:], typ)
+		binary.LittleEndian.PutUint16(b[o+tv+2:], code)
+		binary.LittleEndian.PutUint32(b[o+tv+4:], uint32(value))
+	}
+	put(0, evAbs, absX, int32(x*32767))
+	put(1, evAbs, absY, int32(y*32767))
+	put(2, evSyn, synReport, 0)
+	_, _ = l.f.Write(b)
+}
+
+func (l *LinuxInjector) Button(button int, down bool) {
+	var code uint16
+	switch button {
+	case 1:
+		code = btnLeft
+	case 2:
+		code = btnRight
+	default:
+		return
+	}
+	value := int32(0)
+	if down {
+		value = 1
+	}
+	ev := inputEvent{Type: evKey, Code: code, Value: value}
+	_ = binary.Write(l.f, binary.LittleEndian, &ev)
+	syn := inputEvent{Type: evSyn, Code: synReport, Value: 0}
+	_ = binary.Write(l.f, binary.LittleEndian, &syn)
 }
 
 func (l *LinuxInjector) Close() error {

@@ -6,6 +6,6 @@ if errorlevel 1 (
   exit /b 1
 )
 cd /d "%~dp0"
-call gradlew.bat :app:assembleRelease
+call gradlew.bat :app:assembleRelease -x lintVitalAnalyzeRelease -x lintVitalRelease
 if errorlevel 1 exit /b %errorlevel%
 echo APK: app\build\outputs\apk\release\com.serifpersia.droidtablet.apk

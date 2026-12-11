@@ -1,8 +1,10 @@
 package com.serifpersia.droidtablet
 
 import android.app.Application
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -58,5 +60,20 @@ class MainActivity : ComponentActivity() {
         }
         window.statusBarColor = android.graphics.Color.parseColor("#140D1E")
         window.navigationBarColor = android.graphics.Color.parseColor("#140D1E")
+        useHighestRefreshRate()
+    }
+
+    private fun useHighestRefreshRate() {
+        try {
+            val dm = getSystemService(DisplayManager::class.java) ?: return
+            val d = dm.getDisplay(Display.DEFAULT_DISPLAY) ?: return
+            val cur = d.mode
+            val best = d.supportedModes
+                .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                .maxByOrNull { it.refreshRate } ?: return
+            if (best.modeId != cur.modeId) {
+                window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+            }
+        } catch (_: Exception) {}
     }
 }

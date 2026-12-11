@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.io.File
@@ -58,7 +59,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     val touchpadSender = MutableStateFlow(MouseSender(HidDeviceManager.TOUCHPAD_PATH))
-    val rawSender = RawSender().apply {
+    val rawSender = RawSender(application.applicationContext).apply {
         callback = object : RawSender.Callback {
             override fun onConnected(ip: String) {
                 _uiState.update { it.copy(udpConnected = true, udpStatus = "UDP: connected to $ip:${it.udpPort}", showPad = true) }
@@ -144,8 +145,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun sendUsbButton(button: Int, x: Short, y: Short) {
-        if (_uiState.value.mode == InputMode.USB) touchpadSender.value.sendButton(button, x, y)
+    fun sendButton(button: Int, x: Short, y: Short) {
+        if (button == 0) {
+            viewModelScope.launch { delay(50); dispatchButton(0, x, y) }
+        } else {
+            dispatchButton(button, x, y)
+        }
+    }
+
+    private fun dispatchButton(button: Int, x: Short, y: Short) {
+        if (_uiState.value.mode == InputMode.USB) {
+            touchpadSender.value.sendButton(button, x, y)
+        } else {
+            rawSender.sendButton(button, x.toInt() / 32767f, y.toInt() / 32767f)
+        }
     }
 
     fun createGadget() {
@@ -203,6 +216,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         discovery.stop()
+        rawSender.disconnect()
         super.onCleared()
     }
 }

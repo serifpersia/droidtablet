@@ -167,6 +167,14 @@ private class GadgetBuilder(private val config: GadgetConfig) {
 
         writeIfDifferent(File(dir, "protocol"), fn.protocol.toString())
         writeIfDifferent(File(dir, "subclass"), fn.subclass.toString())
+        runCatching {
+            if (File(dir, "interval_fs").exists()) {
+                writeIfDifferent(File(dir, "interval_fs"), "1")
+                writeIfDifferent(File(dir, "interval_hs"), "4")
+            } else if (File(dir, "interval").exists()) {
+                writeIfDifferent(File(dir, "interval"), "1")
+            }
+        }
         runCatching { writeIfDifferent(File(dir, "no_out_endpoint"), "1") }
             .onFailure { Timber.w(it, "Could not disable OUT endpoint for ${fn.name}") }
         writeIfDifferent(File(dir, "report_length"), fn.reportLength.toString())

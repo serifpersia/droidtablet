@@ -65,30 +65,73 @@ func (s *server) start(port int, inj inject.Injector) {
 	if err != nil { s.err = err.Error(); return }
 	_ = c.SetReadBuffer(256 * 1024)
 	s.conn, s.running, s.port, s.err = c, true, port, ""
-	go s.loop(inj); go s.beacon(port)
+	go s.loop(inj, c); go s.beacon(port)
 }
 func (s *server) stop() { s.mu.Lock(); defer s.mu.Unlock(); s.running = false; if s.conn != nil { _ = s.conn.Close(); s.conn = nil } }
 func (s *server) isRunning() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.running }
 func (s *server) errText() string { s.mu.Lock(); defer s.mu.Unlock(); return s.err }
-func (s *server) loop(inj inject.Injector) {
+func parsePkt(buf []byte, n int) (typ byte, x, y float32, seq uint32, hasSeq bool, count int, ok bool) {
+	if n < 2 { return }
+	typ = buf[0]; count = int(buf[1])
+	if typ < 0x01 || typ > 0x06 || count <= 0 || 2+count*8 > n { return }
+	off := 2 + (count-1)*8
+	x = math.Float32frombits(binary.BigEndian.Uint32(buf[off:]))
+	y = math.Float32frombits(binary.BigEndian.Uint32(buf[off+4:]))
+	if n >= off+12 { seq = binary.BigEndian.Uint32(buf[off+8:]); hasSeq = true }
+	return typ, x, y, seq, hasSeq, count, true
+}
+func (s *server) loop(inj inject.Injector, c *net.UDPConn) {
 	buf := make([]byte, 2048)
+	var maxSeq uint32; var hasMax bool; var lastAccept time.Time
+	var candX, candY float32; var have bool
+	acceptSeq := func(seq uint32, hasSeq bool) bool {
+		if !hasSeq { return true }
+		if seq != 0 && hasMax && int32(seq-maxSeq) <= 0 && time.Since(lastAccept) <= time.Second { return false }
+		maxSeq, hasMax = seq, true
+		return true
+	}
+	consider := func(x, y float32, seq uint32, hasSeq bool, count int, src *net.UDPAddr) bool {
+		if !acceptSeq(seq, hasSeq) { return false }
+		lastAccept = time.Now()
+		candX, candY, have = x, y, true
+		s.st.pkts.Add(1); s.st.pts.Add(uint64(count)); storeFloat(&s.st.lastX, x); storeFloat(&s.st.lastY, y); s.st.lastSrc.Store(src.IP.String())
+		return true
+	}
+	flush := func() { if have { inj.MoveNorm(candX, candY) } }
+	handle := func(typ byte, x, y float32, seq uint32, hasSeq bool, count int, src *net.UDPAddr) {
+		if typ >= 0x03 {
+			if !acceptSeq(seq, hasSeq) { return }
+			lastAccept = time.Now()
+			s.st.pkts.Add(1); s.st.pts.Add(uint64(count))
+			switch typ {
+			case 0x03:
+				inj.Button(1, true)
+			case 0x04:
+				inj.Button(1, false)
+			case 0x05:
+				inj.Button(2, true)
+			case 0x06:
+				inj.Button(2, false)
+			}
+			return
+		}
+		consider(x, y, seq, hasSeq, count, src)
+	}
 	for {
-		s.mu.Lock(); c, run := s.conn, s.running; s.mu.Unlock()
-		if !run || c == nil { return }
-		_ = c.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+		have = false
 		n, src, err := c.ReadFromUDP(buf)
 		if err != nil {
-			if ne, ok := err.(net.Error); ok && ne.Timeout() { continue }
-			s.mu.Lock(); was := s.running; s.running = false; if was { s.err = err.Error() }; s.mu.Unlock(); return
+			s.mu.Lock(); if s.conn == c && s.running { s.running = false; s.err = err.Error() }; s.mu.Unlock(); return
 		}
-		if n < 2 { continue }
-		typ, count := buf[0], int(buf[1])
-		if (typ != 0x01 && typ != 0x02) || count <= 0 || 2+count*8 > n { continue }
-		off := 2 + (count-1)*8
-		x := math.Float32frombits(binary.BigEndian.Uint32(buf[off:]))
-		y := math.Float32frombits(binary.BigEndian.Uint32(buf[off+4:]))
-		inj.MoveNorm(x, y)
-		s.st.pkts.Add(1); s.st.pts.Add(uint64(count)); storeFloat(&s.st.lastX, x); storeFloat(&s.st.lastY, y); s.st.lastSrc.Store(src.IP.String())
+		if typ, x, y, seq, hasSeq, count, ok := parsePkt(buf, n); ok { handle(typ, x, y, seq, hasSeq, count, src) }
+		_ = c.SetReadDeadline(time.Now())
+		for {
+			n, src, err = c.ReadFromUDP(buf)
+			if err != nil { break }
+			if typ, x, y, seq, hasSeq, count, ok := parsePkt(buf, n); ok { handle(typ, x, y, seq, hasSeq, count, src) }
+		}
+		_ = c.SetReadDeadline(time.Time{})
+		flush()
 	}
 }
 func localIPs() []string {
